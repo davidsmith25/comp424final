@@ -7,6 +7,17 @@ from constants import *
 import numpy as np
 import time
 
+
+#search settings
+MAX_DEPTH = 3          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
+TIME_MARGIN = 0.5      # stops at 1.5s to not cut it too close
+WIN_SCORE = 100000     # score of a won position; much bigger than anything evaluate() returns
+
+class SearchTimeout(Exception):
+    """Stops search when out of time"""
+    pass
+
+
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
     def __init__(self):
@@ -53,8 +64,9 @@ class StudentAgent(Agent):
                     score -= 120
 
         return score
-            
 
+
+    
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
 
@@ -66,30 +78,108 @@ class StudentAgent(Agent):
         # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
         # helpers.get_valid_moves / check_winner already respect them; your own
         # move generator and evaluation function must too.
+    
+        self.deadline = start + STEP_TIME_LIMIT - TIME_MARGIN
 
-        margin = 0.2
         moves = get_valid_moves(board, reserves, player)
-        best_move = None
+        best_move = moves[0] 
+        self.last_depth = 0
+
+        for depth in range(1, MAX_DEPTH + 1):
+            try:
+                move, score = self.search_root(board, reserves, moves, depth, player, opponent)
+            except SearchTimeout:
+                break                # out of time: keep the answer of the last finished depth
+  
+            best_move = move
+            self.last_depth = depth
+  
+            if score >= WIN_SCORE:   # forced win, done
+                break
+              
+            #alpha beta prunes more when the best move is first, so move that move to the front
+            moves.remove(move)
+            moves.insert(0, move)
+          
+        return best_move
+
+  
+    def search_root(self, board, reserves, moves, depth, player, opponent):
+        """Try each of our moves, score it with minimax, and return (best move, its score)."""
+        alpha = float('-inf')
+        beta = float('inf')
+        best_move = moves[0]
         best_score = float('-inf')
 
         for move in moves:
-            if (time.perf_counter() - start) >= STEP_TIME_LIMIT - margin:
-                break
-
+            # Plays it on a copy to not mess up the real board
             next_board, next_reserves = copy_state(board, reserves)
             execute_move(next_board, next_reserves, player, move)
 
-            winner = check_winner(next_board, player)
-            if winner == player:
-                return move
-            if winner == opponent:
-                continue
+            # After our move it is the opponent's turn: a min level
+            score = self.minimax(next_board, next_reserves, depth - 1, alpha, beta, False, player, opponent)
 
-            score = self.evaluate(next_board, player, opponent)
             if score > best_score:
                 best_score = score
                 best_move = move
+            alpha = max(alpha, best_score)
 
-        if best_move is None:
-            return moves[0]
-        return best_move
+        return best_move, best_score
+
+
+
+    def minimax(self, board, reserves, depth, alpha, beta, our_turn, player, opponent):
+        """Return the minimax value of this position, always from our point of view.
+        board, reserves - the position right after the last move.
+        depth           - how many more moves to look ahead.
+        alpha           - the best score we (the maximizer) can already guarantee.
+        beta            - the best score the opponent (the minimizer) can already guarantee.
+        our_turn      - True if it is our turn to move, False if it is the opponent's.
+        """
+        # Stops if we're out of time
+        if time.perf_counter() > self.deadline:
+            raise SearchTimeout()
+
+        # Checks if the last mover's opponent can win first (uncovering rule), then checks if the last move wins 
+        last_mover = opponent if our_turn else player
+        winner = check_winner(board, last_mover)
+        if winner == player:
+            return WIN_SCORE + depth       # + depth: a win found sooner (more depth left) scores higher
+        if winner == opponent:
+            return -WIN_SCORE - depth      # a loss found sooner scores lower
+
+        # Reached the bottom of the search, so score the board with our heuristic
+        if depth == 0:
+            return self.evaluate(board, player, opponent)
+
+        # Otherwise look one move deeper
+        mover = player if our_turn else opponent
+        moves = get_valid_moves(board, reserves, mover)
+        if not moves:
+            # A player with no legal move loses (uncommon)
+            return -WIN_SCORE if our_turn else WIN_SCORE
+
+        if our_turn:
+            # Pick the move with the HIGHEST score
+            best = float('-inf')
+            for move in moves:
+                next_board, next_reserves = copy_state(board, reserves)
+                execute_move(next_board, next_reserves, mover, move)
+                score = self.minimax(next_board, next_reserves, depth - 1, alpha, beta, False, player, opponent)
+                best = max(best, score)
+                alpha = max(alpha, best)
+                if alpha >= beta:
+                    break # beta cut-off: will never reach this position
+            return best
+        else:
+            # Opponent's turn, minimizes, so they pick the LOWEST scoring move for us
+            best = float('inf')
+            for move in moves:
+                next_board, next_reserves = copy_state(board, reserves)
+                execute_move(next_board, next_reserves, mover, move)
+                score = self.minimax(next_board, next_reserves, depth - 1, alpha, beta, True, player, opponent)
+                best = min(best, score)
+                beta = min(beta, best)
+                if alpha >= beta:
+                    break # alpha cut-off: better option elsewhere
+            return best
