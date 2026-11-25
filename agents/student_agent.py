@@ -28,6 +28,7 @@ class StudentAgent(Agent):
 
     def evaluate(self, board, player, opponent):
         owners, sizes = top_view(board)
+        owners = owners.tolist() 
         score = 0
 
         for line in LINES[WIN_LENGTH]:
@@ -36,12 +37,12 @@ class StudentAgent(Agent):
             has_obstacle = False
 
             for (r,c) in line:
-                if owners[r,c] == OBSTACLE:
+                if owners[r][c] == OBSTACLE:
                     has_obstacle = True
                     break
-                elif owners[r,c] == player:
+                elif owners[r][c] == player:
                     player_pieces += 1
-                elif owners[r,c] == opponent:
+                elif owners[r][c] == opponent:
                     opponent_pieces += 1
 
             if has_obstacle:
