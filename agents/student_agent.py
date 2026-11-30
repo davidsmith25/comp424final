@@ -28,22 +28,39 @@ class StudentAgent(Agent):
 
     def evaluate(self, board, player, opponent):
         owners, sizes = top_view(board)
-        owners = owners.tolist() 
+        owners = owners.tolist()
+        sizes = sizes.tolist()
         score = 0
+
 
         for line in LINES[WIN_LENGTH]:
             player_pieces = 0
             opponent_pieces = 0
             has_obstacle = False
+            player_large = 0
+            opponent_large = 0
+            player_max = -1
+            opponent_max = -1
+
 
             for (r,c) in line:
-                if owners[r][c] == OBSTACLE:
+                owner = owners[r][c]
+                size = sizes[r][c]
+                if owner == OBSTACLE:
                     has_obstacle = True
                     break
-                elif owners[r][c] == player:
+                elif owner == player:
                     player_pieces += 1
-                elif owners[r][c] == opponent:
+                    if size == LARGE:
+                        player_large += 1
+                    if size > player_max:
+                        player_max = size
+                elif owner == opponent:
                     opponent_pieces += 1
+                    if size == LARGE:
+                        opponent_large += 1
+                    if size > opponent_max:
+                        opponent_max = size
 
             if has_obstacle:
                 continue
@@ -55,6 +72,7 @@ class StudentAgent(Agent):
                     score += 10
                 elif player_pieces == 3:
                     score += 100
+                score += 5 * player_large * player_pieces
 
             elif opponent_pieces > 0 and player_pieces == 0:
                 if opponent_pieces == 1:
@@ -63,7 +81,22 @@ class StudentAgent(Agent):
                     score -= 15
                 elif opponent_pieces == 3:
                     score -= 120
+                score -= 5 * opponent_large * opponent_pieces
 
+            elif player_pieces == WIN_LENGTH - 1 and opponent_pieces == 1 and opponent_max < LARGE:
+                score += 40 + 5 * player_large
+
+            elif opponent_pieces == WIN_LENGTH - 1 and player_pieces == 1 and player_max < LARGE:
+                score -= 50 + 5 * opponent_large
+
+        size_values = (1,3,7)
+        for r in range(BOARD_SIZE):
+            for c in range(BOARD_SIZE):
+                owner = owners[r][c]
+                if owner == player:
+                    score += size_values[sizes[r][c]]
+                elif owner == opponent:
+                    score -= size_values[sizes[r][c]]
         return score
 
 
