@@ -26,12 +26,15 @@ class StudentAgent(Agent):
         super().__init__()
         self.name = "StudentAgent"
 
-    def evaluate(self, board, player, opponent):
+    def evaluate(self, board, player, opponent, reserves):
         owners, sizes = top_view(board)
         owners = owners.tolist()
         sizes = sizes.tolist()
+        stacks = board.tolist()
         score = 0
 
+        player_threats = 0
+        opponent_threats = 0
 
         for line in LINES[WIN_LENGTH]:
             player_pieces = 0
@@ -41,7 +44,6 @@ class StudentAgent(Agent):
             opponent_large = 0
             player_max = -1
             opponent_max = -1
-
 
             for (r,c) in line:
                 owner = owners[r][c]
@@ -66,6 +68,8 @@ class StudentAgent(Agent):
                 continue
 
             if player_pieces > 0 and opponent_pieces == 0:
+                if player_pieces == WIN_LENGTH - 1:
+                    player_threats += 1
                 if player_pieces == 1:
                     score += 1
                 elif player_pieces == 2:
@@ -75,6 +79,8 @@ class StudentAgent(Agent):
                 score += 5 * player_large * player_pieces
 
             elif opponent_pieces > 0 and player_pieces == 0:
+                if opponent_pieces == WIN_LENGTH - 1:
+                    opponent_threats += 1
                 if opponent_pieces == 1:
                     score -= 1
                 elif opponent_pieces == 2:
@@ -84,19 +90,50 @@ class StudentAgent(Agent):
                 score -= 5 * opponent_large * opponent_pieces
 
             elif player_pieces == WIN_LENGTH - 1 and opponent_pieces == 1 and opponent_max < LARGE:
+                player_threats += 1
                 score += 40 + 5 * player_large
 
             elif opponent_pieces == WIN_LENGTH - 1 and player_pieces == 1 and player_max < LARGE:
+                opponent_threats += 1
                 score -= 50 + 5 * opponent_large
+
+        if player_threats >= 2:
+                score += 180 * (player_threats - 1)
+        if opponent_threats >= 2:
+                score -= 200 * (opponent_threats - 1)
 
         size_values = (1,3,7)
         for r in range(BOARD_SIZE):
             for c in range(BOARD_SIZE):
                 owner = owners[r][c]
+                if owner == EMPTY or owner == OBSTACLE:
+                    continue
                 if owner == player:
                     score += size_values[sizes[r][c]]
-                elif owner == opponent:
+                else:
                     score -= size_values[sizes[r][c]]
+
+                stack = stacks[r][c]
+                under = EMPTY
+                if sizes[r][c] == LARGE and stack[MEDIUM] != EMPTY:
+                    under = stack[MEDIUM]
+                elif sizes[r][c] >= MEDIUM and stack[SMALL] != EMPTY:
+                    under = stack[SMALL]
+
+                if under != EMPTY:
+                    if owner == player and under == opponent:
+                        score -= 4
+                    elif owner == opponent and under == player:
+                        score += 4
+                    elif owner == player and under == player:
+                        score -= 6
+                    elif owner == opponent and under == opponent:
+                        score += 6
+
+        reserve_values = (0,1,2)
+        for size in (SMALL, MEDIUM, LARGE):
+            score += reserve_values[size] * (int(reserves[player][size]) - int(reserves[opponent][size]))
+        
         return score
 
 
@@ -184,7 +221,7 @@ class StudentAgent(Agent):
 
         # Reached the bottom of the search, so score the board with our heuristic
         if depth == 0:
-            return self.evaluate(board, player, opponent)
+            return self.evaluate(board, player, opponent, reserves)
 
         # Otherwise look one move deeper
         mover = player if our_turn else opponent
