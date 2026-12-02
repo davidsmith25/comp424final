@@ -9,8 +9,8 @@ import time
 
 
 #search settings
-MAX_DEPTH = 3          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
-TIME_MARGIN = 0.5      # stops at 1.5s to not cut it too close
+MAX_DEPTH = 4          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
+TIME_MARGIN = 0.2      # stops at 1.8s to not cut it too close
 WIN_SCORE = 100000     # score of a won position; much bigger than anything evaluate() returns
 
 class SearchTimeout(Exception):
@@ -198,6 +198,21 @@ class StudentAgent(Agent):
         return best_move, best_score
 
 
+    def order_moves(self, board, moves, mover):
+        """Sort moves so the most promising come first: alpha-beta then prunes more. Doesn't change the minimax value, just how fast we find it."""
+        owners, sizes = top_view(board)
+        owners = owners.tolist()
+
+        def priority(move):
+            r, c = move.dest
+            score = move.size                      # bigger pieces first (they can't be gobbled back as easily)
+            if owners[r][c] != EMPTY and owners[r][c] != mover:
+                score += 10                        # gobbling an opponent piece first
+            return score
+
+        moves.sort(key=priority, reverse=True)
+        return moves    
+
 
     def minimax(self, board, reserves, depth, alpha, beta, our_turn, player, opponent):
         """Return the minimax value of this position, always from our point of view.
@@ -226,6 +241,7 @@ class StudentAgent(Agent):
         # Otherwise look one move deeper
         mover = player if our_turn else opponent
         moves = get_valid_moves(board, reserves, mover)
+        moves = self.order_moves(board, moves, mover)
         if not moves:
             # A player with no legal move loses (uncommon)
             return -WIN_SCORE if our_turn else WIN_SCORE
