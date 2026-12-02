@@ -9,8 +9,8 @@ import time
 
 
 #search settings
-MAX_DEPTH = 3          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
-TIME_MARGIN = 0.5      # stops at 1.5s to not cut it too close
+MAX_DEPTH = 4          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
+TIME_MARGIN = 0.2      # stops at 1.8s to not cut it too close
 WIN_SCORE = 100000     # score of a won position; much bigger than anything evaluate() returns
 
 class SearchTimeout(Exception):
