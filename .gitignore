@@ -29,3 +29,5 @@
 !/agents/mcts_agent.py
 
 !/game_rules.txt
+__pycache__/
+!/baselines/
