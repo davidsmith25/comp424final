@@ -11,6 +11,7 @@ import time
 #search settings
 MAX_DEPTH = 4          # deepest search we try (1 = only our move, 2 = includes their reply, 3 = also includes our next move)
 TIME_MARGIN = 0.2      # stops at 1.8s to not cut it too close
+IMMEDIATE_WIN = 5000   # side to move can complete a line next move. almost a win but our threat check is approximate
 WIN_SCORE = 100000     # score of a won position; much bigger than anything evaluate() returns
 
 class SearchTimeout(Exception):
@@ -26,7 +27,7 @@ class StudentAgent(Agent):
         super().__init__()
         self.name = "StudentAgent"
 
-    def evaluate(self, board, player, opponent, reserves):
+    def evaluate(self, board, player, opponent, reserves, our_turn):
         owners, sizes = top_view(board)
         owners = owners.tolist()
         sizes = sizes.tolist()
@@ -35,6 +36,9 @@ class StudentAgent(Agent):
 
         player_threats = 0
         opponent_threats = 0
+    
+        player_gaps = []
+        opponent_gaps = []
 
         for line in LINES[WIN_LENGTH]:
             player_pieces = 0
@@ -70,6 +74,7 @@ class StudentAgent(Agent):
             if player_pieces > 0 and opponent_pieces == 0:
                 if player_pieces == WIN_LENGTH - 1:
                     player_threats += 1
+                    player_gaps.append(-1)  
                 if player_pieces == 1:
                     score += 1
                 elif player_pieces == 2:
@@ -81,6 +86,7 @@ class StudentAgent(Agent):
             elif opponent_pieces > 0 and player_pieces == 0:
                 if opponent_pieces == WIN_LENGTH - 1:
                     opponent_threats += 1
+                    opponent_gaps.append(-1)
                 if opponent_pieces == 1:
                     score -= 1
                 elif opponent_pieces == 2:
@@ -91,11 +97,23 @@ class StudentAgent(Agent):
 
             elif player_pieces == WIN_LENGTH - 1 and opponent_pieces == 1 and opponent_max < LARGE:
                 player_threats += 1
+                player_gaps.append(opponent_max)
                 score += 40 + 5 * player_large
 
             elif opponent_pieces == WIN_LENGTH - 1 and player_pieces == 1 and player_max < LARGE:
                 opponent_threats += 1
+                opponent_gaps.append(player_max)
                 score -= 50 + 5 * opponent_large
+
+        
+        if our_turn:
+            biggest = self.biggest_piece(player, reserves, owners, sizes)
+            if any(gap < biggest for gap in player_gaps):
+                score += IMMEDIATE_WIN
+        else:
+            biggest = self.biggest_piece(opponent, reserves, owners, sizes)
+            if any(gap < biggest for gap in opponent_gaps):
+                score -= IMMEDIATE_WIN
 
         if player_threats >= 2:
                 score += 180 * (player_threats - 1)
@@ -137,6 +155,19 @@ class StudentAgent(Agent):
         return score
 
 
+    def biggest_piece(self, who, reserves, owners, sizes):
+        biggest = -1
+        for size in (LARGE, MEDIUM, SMALL):
+            if reserves[who][size] > 0:
+                biggest = size
+                break
+        if ALLOW_MOVES:
+            for r in range(BOARD_SIZE):
+                for c in range(BOARD_SIZE):
+                    if owners[r][c] == who and sizes[r][c] > biggest:
+                        biggest = sizes[r][c]
+        return biggest
+    
     
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
@@ -236,7 +267,7 @@ class StudentAgent(Agent):
 
         # Reached the bottom of the search, so score the board with our heuristic
         if depth == 0:
-            return self.evaluate(board, player, opponent, reserves)
+            return self.evaluate(board, player, opponent, reserves, our_turn)
 
         # Otherwise look one move deeper
         mover = player if our_turn else opponent
