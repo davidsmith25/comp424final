@@ -185,6 +185,7 @@ class StudentAgent(Agent):
 
         moves = get_valid_moves(board, reserves, player)
         best_move = moves[0] 
+        self.best_moves = {}      # transposition table: position -> best move found there (this turn only)
         self.last_depth = 0
 
         for depth in range(1, MAX_DEPTH + 1):
@@ -276,6 +277,14 @@ class StudentAgent(Agent):
         if not moves:
             # A player with no legal move loses (uncommon)
             return -WIN_SCORE if our_turn else WIN_SCORE
+        
+        # Transposition table: if we searched this exact position before (at a smaller depth, or reached by another move order), first try the best move we've found
+        key = (board.tobytes(), reserves.tobytes(), mover)
+        remembered = self.best_moves.get(key)
+        if remembered is not None and remembered in moves:
+            moves.remove(remembered)
+            moves.insert(0, remembered)
+        best_move = moves[0]
 
         if our_turn:
             # Pick the move with the HIGHEST score
@@ -284,10 +293,13 @@ class StudentAgent(Agent):
                 next_board, next_reserves = copy_state(board, reserves)
                 execute_move(next_board, next_reserves, mover, move)
                 score = self.minimax(next_board, next_reserves, depth - 1, alpha, beta, False, player, opponent)
-                best = max(best, score)
+                if score > best:
+                    best = score
+                    best_move = move
                 alpha = max(alpha, best)
                 if alpha >= beta:
                     break # beta cut-off: will never reach this position
+            self.best_moves[key] = best_move
             return best
         else:
             # Opponent's turn, minimizes, so they pick the LOWEST scoring move for us
@@ -296,8 +308,11 @@ class StudentAgent(Agent):
                 next_board, next_reserves = copy_state(board, reserves)
                 execute_move(next_board, next_reserves, mover, move)
                 score = self.minimax(next_board, next_reserves, depth - 1, alpha, beta, True, player, opponent)
-                best = min(best, score)
+                if score < best:
+                    best = score
+                    best_move = move
                 beta = min(beta, best)
                 if alpha >= beta:
                     break # alpha cut-off: better option elsewhere
+            self.best_moves[key] = best_move
             return best
